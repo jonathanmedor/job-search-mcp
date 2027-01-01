@@ -27,7 +27,7 @@ Built with preset tracks for:
 ---
 
 ## Security & Design Practices
-- **Fail-closed Bearer authentication (HTTP mode):** All requests to `/mcp` require `Authorization: Bearer <MCP_AUTH_TOKEN>`, verified in constant time with `hmac.compare_digest`. If `MCP_AUTH_TOKEN` is missing in HTTP mode, `/mcp` fails closed with HTTP `503` rather than serving unauthenticated traffic (unless `MCP_ALLOW_UNAUTHENTICATED=true` is explicitly set for local testing). Only `GET /healthz` is unauthenticated for Cloud Run health probes.
+- **Fail-closed Bearer authentication (HTTP mode):** All requests to `/mcp` require `Authorization: Bearer <MCP_AUTH_TOKEN>`, verified in constant time with `hmac.compare_digest`. If `MCP_AUTH_TOKEN` is missing in HTTP mode, `/mcp` fails closed with HTTP `503` rather than serving unauthenticated traffic (unless `MCP_ALLOW_UNAUTHENTICATED=true` is explicitly set for local testing). Only `GET /health` is unauthenticated for Cloud Run health probes.
 - **No hardcoded secrets or PII:** Secrets (`MCP_AUTH_TOKEN`, `USAJOBS_API_KEY`) are never committed (`.env`, `.firebaserc`, and `mcp_config.json` are gitignored and excluded in `.gcloudignore`) and are mounted on Cloud Run from **Google Cloud Secret Manager** via `--set-secrets`.
 - **Stateless HTTP for serverless portability:** Runs Streamable HTTP with `stateless_http=True`, so Cloud Run can scale cleanly to zero and handle requests across cold starts and revisions.
 - **Input validation:** Company board slugs are validated against a strict allowlist regex before constructing API URLs to prevent path injection / SSRF.

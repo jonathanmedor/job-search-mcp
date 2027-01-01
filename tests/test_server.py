@@ -101,14 +101,14 @@ def _parse_mcp_response(resp: httpx.Response) -> dict:
 
 
 @pytest.mark.asyncio
-async def test_http_healthz_is_public_and_mcp_fails_closed_without_token(monkeypatch: pytest.MonkeyPatch):
+async def test_http_health_is_public_and_mcp_fails_closed_without_token(monkeypatch: pytest.MonkeyPatch):
     monkeypatch.delenv("MCP_AUTH_TOKEN", raising=False)
     monkeypatch.delenv("MCP_ALLOW_UNAUTHENTICATED", raising=False)
     app = create_http_app()
 
     transport = httpx.ASGITransport(app=app)
     async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
-        health = await client.get("/healthz")
+        health = await client.get("/health")
         assert health.status_code == 200
         assert health.json()["status"] == "ok"
 

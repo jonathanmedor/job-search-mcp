@@ -242,13 +242,14 @@ async def _send_json(
 
 
 class BearerAuthMiddleware:
-    """ASGI middleware providing /healthz and fail-closed Bearer token authentication.
+    """ASGI middleware providing /health and fail-closed Bearer token authentication.
 
     Reads ``MCP_AUTH_TOKEN`` from the environment (or an explicit ``auth_token``).
-    Requests to ``GET /healthz`` return HTTP 200 without authentication so Cloud Run
-    probes succeed. All other HTTP requests require ``Authorization: Bearer <token>``
-    validated with constant-time comparison unless ``allow_unauthenticated=True``
-    (or ``MCP_ALLOW_UNAUTHENTICATED=true``) is explicitly enabled for local testing.
+    Requests to ``GET /health`` return HTTP 200 without authentication so Cloud Run
+    probes and browser checks succeed. All other HTTP requests require
+    ``Authorization: Bearer <token>`` validated with constant-time comparison unless
+    ``allow_unauthenticated=True`` (or ``MCP_ALLOW_UNAUTHENTICATED=true``) is
+    explicitly enabled for local testing.
     """
 
     def __init__(
@@ -257,7 +258,7 @@ class BearerAuthMiddleware:
         *,
         auth_token: str | None = None,
         allow_unauthenticated: bool | None = None,
-        health_path: str = "/healthz",
+        health_path: str = "/health",
     ) -> None:
         self.app = app
         self._explicit_token = auth_token
