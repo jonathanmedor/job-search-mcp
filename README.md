@@ -1,4 +1,4 @@
-# Job Search MCP Server (`job-search-mcp`)
+# Job Search MCP Server
 
 A lightweight, security-conscious **Model Context Protocol (MCP)** server written in Python that lets AI assistants (Google Antigravity, Claude Desktop, Cursor, etc.) discover, filter, and score live job openings directly from public ATS APIs (**Ashby**, **Greenhouse**, **Lever**) and **USAJOBS**.
 
