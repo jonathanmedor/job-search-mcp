@@ -1,0 +1,27 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "job-search-mcp"
+version = "0.1.0"
+description = "A Model Context Protocol (MCP) server for discovering, filtering, and scoring live jobs across Ashby, Greenhouse, Lever, and USAJOBS."
+readme = "README.md"
+requires-python = ">=3.10"
+license = {text = "MIT"}
+dependencies = [
+    "mcp>=1.2.0",
+    "httpx>=0.27.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0.0",
+    "pytest-asyncio>=0.23.0",
+]
+
+[project.scripts]
+job-search-mcp = "job_search_mcp.server:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]

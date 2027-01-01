@@ -1,0 +1,13 @@
+{
+  "mcpServers": {
+    "job-search": {
+      "command": "python3",
+      "args": ["-m", "job_search_mcp.server"],
+      "env": {
+        "PYTHONPATH": "/ABSOLUTE/PATH/TO/job-search-mcp/src",
+        "USAJOBS_API_KEY": "",
+        "USAJOBS_USER_AGENT": "your.email@example.com"
+      }
+    }
+  }
+}

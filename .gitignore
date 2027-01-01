@@ -1,0 +1,24 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+dist/
+build/
+.venv/
+venv/
+.pytest_cache/
+
+# Secrets & local personal overrides (NEVER commit)
+.env
+.env.local
+mcp_config.json
+profile.local.json
+*.csv
+*.pdf
+*.docx
+
+# OS & Editors
+.DS_Store
+.vscode/
+.idea/
