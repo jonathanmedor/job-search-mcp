@@ -2,7 +2,12 @@
 
 from __future__ import annotations
 
+import argparse
 import asyncio
+import hmac
+import json
+import os
+import sys
 from typing import Any
 
 import httpx
@@ -211,9 +216,193 @@ def score_job_fit(
     }
 
 
-def main() -> None:
-    """Run the MCP server over stdio transport."""
-    mcp.run(transport="stdio")
+def _env_truthy(name: str, default: bool = False) -> bool:
+    val = os.getenv(name)
+    if val is None:
+        return default
+    return val.strip().lower() in {"1", "true", "yes", "on"}
+
+
+async def _send_json(
+    send: Any,
+    status: int,
+    payload: dict[str, Any],
+    extra_headers: list[tuple[bytes, bytes]] | None = None,
+) -> None:
+    body = json.dumps(payload).encode("utf-8")
+    headers: list[tuple[bytes, bytes]] = [
+        (b"content-type", b"application/json"),
+        (b"content-length", str(len(body)).encode("ascii")),
+        (b"cache-control", b"no-store"),
+    ]
+    if extra_headers:
+        headers.extend(extra_headers)
+    await send({"type": "http.response.start", "status": status, "headers": headers})
+    await send({"type": "http.response.body", "body": body})
+
+
+class BearerAuthMiddleware:
+    """ASGI middleware providing /healthz and fail-closed Bearer token authentication.
+
+    Reads ``MCP_AUTH_TOKEN`` from the environment (or an explicit ``auth_token``).
+    Requests to ``GET /healthz`` return HTTP 200 without authentication so Cloud Run
+    probes succeed. All other HTTP requests require ``Authorization: Bearer <token>``
+    validated with constant-time comparison unless ``allow_unauthenticated=True``
+    (or ``MCP_ALLOW_UNAUTHENTICATED=true``) is explicitly enabled for local testing.
+    """
+
+    def __init__(
+        self,
+        app: Any,
+        *,
+        auth_token: str | None = None,
+        allow_unauthenticated: bool | None = None,
+        health_path: str = "/healthz",
+    ) -> None:
+        self.app = app
+        self._explicit_token = auth_token
+        self._explicit_allow_unauth = allow_unauthenticated
+        self.health_path = health_path
+
+    def _get_expected_token(self) -> str:
+        if self._explicit_token is not None:
+            return self._explicit_token.strip()
+        return os.getenv("MCP_AUTH_TOKEN", "").strip()
+
+    def _allow_unauthenticated(self) -> bool:
+        if self._explicit_allow_unauth is not None:
+            return self._explicit_allow_unauth
+        return _env_truthy("MCP_ALLOW_UNAUTHENTICATED", default=False)
+
+    async def __call__(self, scope: dict[str, Any], receive: Any, send: Any) -> None:
+        if scope.get("type") != "http":
+            await self.app(scope, receive, send)
+            return
+
+        path = scope.get("path", "")
+        method = scope.get("method", "GET").upper()
+        if path == self.health_path and method in {"GET", "HEAD"}:
+            await _send_json(send, 200, {"status": "ok", "service": "job-search-mcp"})
+            return
+
+        expected = self._get_expected_token()
+        if not expected:
+            if self._allow_unauthenticated():
+                await self.app(scope, receive, send)
+                return
+            await _send_json(
+                send,
+                503,
+                {"error": "Server authentication is not configured (set MCP_AUTH_TOKEN)."},
+            )
+            return
+
+        auth_header = ""
+        for key, value in scope.get("headers", []):
+            if key.lower() == b"authorization":
+                auth_header = value.decode("latin-1").strip()
+                break
+
+        scheme, _, provided = auth_header.partition(" ")
+        if scheme.lower() != "bearer" or not provided or not hmac.compare_digest(provided, expected):
+            await _send_json(
+                send,
+                401,
+                {"error": "Unauthorized"},
+                extra_headers=[(b"www-authenticate", b'Bearer realm="job-search-mcp"')],
+            )
+            return
+
+        await self.app(scope, receive, send)
+
+
+def create_http_app(
+    *,
+    streamable_http_path: str | None = None,
+    host: str = "0.0.0.0",
+    stateless_http: bool = True,
+    auth_token: str | None = None,
+    allow_unauthenticated: bool | None = None,
+) -> Any:
+    """Build the ASGI application serving MCP over Streamable HTTP with Bearer auth."""
+    path = streamable_http_path or os.getenv("MCP_PATH", "/mcp")
+    transport_security = None
+    allowed_hosts_raw = os.getenv("MCP_ALLOWED_HOSTS", "").strip()
+    if allowed_hosts_raw:
+        from mcp.server.transport_security import TransportSecuritySettings
+
+        allowed_hosts = [h.strip() for h in allowed_hosts_raw.split(",") if h.strip()]
+        transport_security = TransportSecuritySettings(
+            enable_dns_rebinding_protection=True,
+            allowed_hosts=allowed_hosts,
+            validate_origin=False,
+        )
+
+    try:
+        inner_app = mcp.streamable_http_app(
+            streamable_http_path=path,
+            stateless_http=stateless_http,
+            transport_security=transport_security,
+            host=host,
+        )
+    except TypeError:  # pragma: no cover - compatibility with mcp 1.x
+        inner_app = mcp.streamable_http_app()
+
+    return BearerAuthMiddleware(
+        inner_app,
+        auth_token=auth_token,
+        allow_unauthenticated=allow_unauthenticated,
+    )
+
+
+def main(argv: list[str] | None = None) -> None:
+    """Run the MCP server over stdio (default) or Streamable HTTP."""
+    parser = argparse.ArgumentParser(description="Job Search MCP Server")
+    parser.add_argument(
+        "--transport",
+        choices=["stdio", "streamable-http"],
+        default=os.getenv("MCP_TRANSPORT", "stdio").strip().lower(),
+        help="Transport protocol: 'stdio' for local clients, 'streamable-http' for remote HTTPS.",
+    )
+    parser.add_argument(
+        "--host",
+        default=os.getenv("HOST", "0.0.0.0"),
+        help="Bind host for streamable-http transport (default: 0.0.0.0).",
+    )
+    parser.add_argument(
+        "--port",
+        type=int,
+        default=int(os.getenv("PORT", "8080")),
+        help="Bind port for streamable-http transport (default: $PORT or 8080).",
+    )
+    parser.add_argument(
+        "--path",
+        default=os.getenv("MCP_PATH", "/mcp"),
+        help="HTTP mount path for streamable-http transport (default: /mcp).",
+    )
+    args = parser.parse_args(argv)
+
+    if args.transport == "streamable-http":
+        import uvicorn
+
+        if not os.getenv("MCP_AUTH_TOKEN", "").strip():
+            if _env_truthy("MCP_ALLOW_UNAUTHENTICATED", default=False):
+                print(
+                    "WARNING: MCP_ALLOW_UNAUTHENTICATED=true with no MCP_AUTH_TOKEN; "
+                    "requests will be served without authentication.",
+                    file=sys.stderr,
+                )
+            else:
+                print(
+                    "WARNING: MCP_AUTH_TOKEN is unset; /mcp will fail closed (HTTP 503) "
+                    "until MCP_AUTH_TOKEN is configured.",
+                    file=sys.stderr,
+                )
+
+        asgi_app = create_http_app(streamable_http_path=args.path, host=args.host)
+        uvicorn.run(asgi_app, host=args.host, port=args.port, log_level="info")
+    else:
+        mcp.run(transport="stdio")
 
 
 if __name__ == "__main__":

@@ -7,11 +7,13 @@ dist/
 build/
 .venv/
 venv/
+vendor/
 .pytest_cache/
 
 # Secrets & local personal overrides (NEVER commit)
 .env
 .env.local
+.firebaserc
 mcp_config.json
 profile.local.json
 *.csv

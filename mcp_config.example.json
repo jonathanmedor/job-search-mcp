@@ -1,10 +1,15 @@
 {
   "mcpServers": {
-    "job-search": {
-      "command": "python3",
+    "job-search-remote": {
+      "serverUrl": "https://YOUR-CLOUD-RUN-SERVICE.run.app/mcp",
+      "headers": {
+        "Authorization": "Bearer YOUR_MCP_AUTH_TOKEN"
+      }
+    },
+    "job-search-local": {
+      "command": "/ABSOLUTE/PATH/TO/job-search-mcp/.venv/bin/python",
       "args": ["-m", "job_search_mcp.server"],
       "env": {
-        "PYTHONPATH": "/ABSOLUTE/PATH/TO/job-search-mcp/src",
         "USAJOBS_API_KEY": "",
         "USAJOBS_USER_AGENT": "your.email@example.com"
       }

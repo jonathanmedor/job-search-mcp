@@ -1,0 +1,15 @@
+.git/
+.env*
+.firebaserc
+.venv/
+venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+tests/
+*.egg-info/
+mcp_config.json
+profile.local.json
+.DS_Store
+.vscode/
+.idea/
